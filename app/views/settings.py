@@ -37,7 +37,7 @@ def _render_ai_configuration() -> None:
         with col2:
             st.text_input("Ollama Endpoint", value="http://localhost:11434", key="settings_ollama_endpoint")
             render_html_block('<div class="soc-status-dot mock" style="margin-top:0.6rem;">Not Connected / Mock Mode</div>')
-        st.button("Test Connection", key="settings_test_connection")
+        st.caption("Connection testing is available on the Integrations page for configured telemetry sources.")
 
 
 def _render_analysis_preferences() -> None:

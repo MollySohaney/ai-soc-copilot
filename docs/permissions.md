@@ -17,11 +17,20 @@ unavailable actions; UI visibility is not a security boundary.
 | Manage users, roles, activation, and sessions | No | No | No | Yes |
 | Read audit events (introduced in Phase 6 Step 4) | No | No | No | Yes |
 
-Unauthenticated requests receive `401 Authentication required.` before resource
-lookup. Authenticated users without the declared permission receive
+Unauthenticated requests to protected routes receive `401 Authentication required.`
+before resource lookup. `POST /auth/demo-session` is the public exception when
+`PUBLIC_DEMO_ENABLED=true`; it can issue a session only for the pre-provisioned,
+active `demo-visitor` Viewer. That role has `READ_SOC` permission only. The
+session is rate limited, time limited, and cannot mutate SOC records or request AI.
+Authenticated users without a declared permission receive
 `403 Insufficient permission.` before resource lookup. Role changes and user
 disablement revoke the target user's live sessions, and the final active Admin
 cannot be demoted or disabled.
+
+`make setup` provisions `demo-visitor` with a random, undisclosed password and the
+Viewer role. The public session endpoint never accepts a username or role from the
+caller, so visitors cannot choose a more privileged identity. The visitor session
+uses the same idle and absolute expiry limits as password sign-ins.
 
 ## Related
 

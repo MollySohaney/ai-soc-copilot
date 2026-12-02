@@ -6,6 +6,7 @@ import streamlit as st
 
 from ..components.layout import render_data_table, render_html_block, render_risk_gauge
 from ..components.theme import render_shell_end, render_shell_start
+from ..components.source_links import select_table_row
 from ..data.mock_data import (
     THREAT_INTEL_HISTORY,
     THREAT_INTEL_RESULT,
@@ -18,18 +19,25 @@ from config.settings import AppConfig
 def _render_search() -> None:
     with st.container(border=True):
         render_html_block('<div class="soc-card-label">IOC LOOKUP</div>')
-        col_input, col_type, col_button = st.columns([3, 1.2, 1])
+        col_input, col_type = st.columns([3, 1.2])
         with col_input:
             st.text_input(
                 "Indicator",
-                placeholder="Search IP, domain, URL, or file hash",
+                value=THREAT_INTEL_RESULT["indicator"],
                 key="ti_search_value",
                 label_visibility="collapsed",
+                disabled=True,
             )
         with col_type:
-            st.selectbox("Type", options=THREAT_INTEL_TYPES, index=0, key="ti_search_type", label_visibility="collapsed")
-        with col_button:
-            st.button("Investigate", type="primary", use_container_width=True, key="ti_investigate")
+            st.selectbox(
+                "Type",
+                options=THREAT_INTEL_TYPES,
+                index=0,
+                key="ti_search_type",
+                label_visibility="collapsed",
+                disabled=True,
+            )
+        st.caption("Live lookups are not connected. The result below is the included sample record.")
 
 
 def _render_result() -> None:
@@ -111,7 +119,18 @@ def _render_history() -> None:
             keys=["indicator", "type", "risk", "verdict", "last_checked"],
             status_key=None,
             mono_keys=["indicator"],
+            selection_key="threat_intel_history_selection",
+            on_row_select=lambda: select_table_row(
+                "threat_intel_history_selection",
+                [row["indicator"] for row in THREAT_INTEL_HISTORY],
+                "threat_intel",
+            ),
         )
+        selected = st.session_state.get("selected_threat_indicator")
+        selected_row = next((row for row in THREAT_INTEL_HISTORY if row["indicator"] == selected), None)
+        if selected_row:
+            st.markdown("#### Selected source record")
+            st.json(selected_row)
 
 
 def render(config: AppConfig) -> None:
@@ -123,7 +142,7 @@ def render(config: AppConfig) -> None:
     _ = config
     render_shell_start(
         title="Threat Intelligence",
-        description="Investigate IP addresses, domains, hashes, and other indicators.",
+        description="Browse sample indicator enrichment. Live threat-intelligence lookups are not connected.",
         breadcrumb="SOC workspace / threat intel",
         status_chips=[("Enrichment", "Mock Mode")],
     )
