@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from html import escape
-from typing import Iterable, Mapping, Sequence
+from typing import Any, Callable, Iterable, Mapping, Sequence
 
 import streamlit as st
 
 from backend.models.dashboard import DashboardMetric
 from db.models.enums import AlertStatusEnum, CaseStatusEnum
+from .source_links import navigate_to_source
 
 ALERT_STATUS_DISPLAY: dict[AlertStatusEnum, str] = {
     AlertStatusEnum.NEW: "New",
@@ -141,26 +142,74 @@ def status_badge(status: str) -> str:
     return f'<span class="soc-status-badge status-{escape(slug)}">{escape(status)}</span>'
 
 
-def render_metric_grid(metrics: Sequence[Mapping[str, str]], columns: int = 4) -> None:
+def render_metric_grid(
+    metrics: Sequence[Mapping[str, str]],
+    columns: int = 4,
+    link_targets: Sequence[tuple[str, str]] | None = None,
+) -> None:
     """Render compact metric/KPI cards in a responsive grid.
 
     Args:
         metrics: Sequence of dicts with ``label``, ``value``, and optional ``delta``.
         columns: Number of grid columns (rendered via CSS custom var override).
+        link_targets: Source type and ID pairs that make each metric card clickable.
     """
-    cards = "".join(
-        f"""
+    if link_targets:
+        grid_columns = st.columns(columns)
+        for index, (column, metric, target) in enumerate(zip(grid_columns, metrics, link_targets)):
+            slug = "_".join(str(metric.get("label", "metric")).lower().split())
+            card = f"""
+            <div class="soc-kpi-card">
+              <div class="soc-kpi-label">{escape(str(metric.get('label', '')))}</div>
+              <div class="soc-kpi-value">{escape(str(metric.get('value', '')))}</div>
+              <div class="soc-kpi-delta">{escape(str(metric.get('delta', '')))}</div>
+            </div>
+            """
+            with column:
+                render_clickable_block(
+                    card,
+                    label=f"Open {metric.get('label', 'record')}",
+                    key=f"metric_card_{slug}_{index}",
+                    on_click=navigate_to_source,
+                    args=target,
+                )
+        return
+
+    card_markup = []
+    for index, metric in enumerate(metrics):
+        card = f"""
         <div class="soc-kpi-card">
           <div class="soc-kpi-label">{escape(str(metric.get('label', '')))}</div>
           <div class="soc-kpi-value">{escape(str(metric.get('value', '')))}</div>
           <div class="soc-kpi-delta">{escape(str(metric.get('delta', '')))}</div>
         </div>
         """
-        for metric in metrics
-    )
+        card_markup.append(card)
+    cards = "".join(card_markup)
     render_html_block(
         f'<div class="soc-kpi-grid" style="grid-template-columns: repeat({columns}, minmax(0,1fr));">{cards}</div>'
     )
+
+
+def render_clickable_block(
+    markup: str,
+    *,
+    label: str,
+    key: str,
+    on_click: Callable[..., None],
+    args: tuple[Any, ...],
+) -> None:
+    """Keep an existing HTML card's appearance while adding a session-safe click target."""
+    with st.container(key=f"click_area_{key}"):
+        render_html_block(markup)
+        st.button(
+            label,
+            key=f"click_target_{key}",
+            type="tertiary",
+            width="stretch",
+            on_click=on_click,
+            args=args,
+        )
 
 
 def render_data_table(
@@ -171,6 +220,11 @@ def render_data_table(
     status_key: str | None = None,
     mono_keys: Sequence[str] = (),
     strong_keys: Sequence[str] = (),
+    selection_key: str | None = None,
+    on_row_select: Callable[[], None] | None = None,
+    row_source_ids: Sequence[Any] | None = None,
+    row_source_type: str | None = None,
+    column_widths: Sequence[int] | None = None,
 ) -> None:
     """Render a compact, professional HTML data table with badge support.
 
@@ -183,26 +237,67 @@ def render_data_table(
         status_key: Row key whose value should render as a status badge.
         mono_keys: Row keys that should render in monospace (IPs, hashes, IDs).
         strong_keys: Row keys that should render with emphasis.
+        selection_key: Stable Streamlit widget key when a table row is selectable.
+        on_row_select: Callback that opens the selected row's source record.
+        row_source_ids: Source IDs to make each rendered table row directly clickable.
+        row_source_type: Source type corresponding to ``row_source_ids``.
+        column_widths: Optional per-column widths (percent values summing to 100).
     """
     resolved_keys = keys or [col.lower().replace(" ", "_") for col in columns]
+    if row_source_ids is not None and row_source_type is not None:
+        colgroup = "".join(
+            f'<col style="width:{width}%">' for width in column_widths
+        ) if column_widths else ""
+        header = "".join(f"<th>{escape(col)}</th>" for col in columns)
+        with st.container(key=f"{selection_key or 'clickable_table'}_rows"):
+            render_html_block(
+                f'<div class="soc-table-wrap soc-clickable-table-header"><table class="soc-table">'
+                f'<colgroup>{colgroup}</colgroup><thead><tr>{header}</tr></thead></table></div>'
+            )
+            for index, (row, source_id) in enumerate(zip(rows, row_source_ids)):
+                cells = _render_table_cells(
+                    row,
+                    resolved_keys,
+                    severity_key=severity_key,
+                    status_key=status_key,
+                    mono_keys=mono_keys,
+                    strong_keys=strong_keys,
+                )
+                markup = (
+                    '<div class="soc-clickable-table-row"><table class="soc-table">'
+                    f'<colgroup>{colgroup}</colgroup><tbody><tr>{cells}</tr></tbody></table></div>'
+                )
+                render_clickable_block(
+                    markup,
+                    label=f"Open {row_source_type} {source_id}",
+                    key=f"{selection_key or 'clickable_table'}_row_{index}",
+                    on_click=navigate_to_source,
+                    args=(row_source_type, source_id),
+                )
+        return
+
+    if selection_key and on_row_select:
+        display_rows = [
+            {column: str(row.get(key, "")) for column, key in zip(columns, resolved_keys)}
+            for row in rows
+        ]
+        st.caption("Select a row to open its source record.")
+        st.dataframe(
+            display_rows,
+            hide_index=True,
+            width="stretch",
+            key=selection_key,
+            on_select=on_row_select,
+            selection_mode="single-row",
+        )
+        return
+
     header_markup = "".join(f"<th>{escape(col)}</th>" for col in columns)
 
-    body_rows = []
-    for row in rows:
-        cells = []
-        for col, key in zip(columns, resolved_keys):
-            value = str(row.get(key, ""))
-            if key == severity_key:
-                cells.append(f"<td>{severity_badge(value)}</td>")
-            elif key == status_key:
-                cells.append(f"<td>{status_badge(value)}</td>")
-            else:
-                css_class = " ".join(
-                    filter(None, ["mono" if key in mono_keys else "", "strong" if key in strong_keys else ""])
-                )
-                class_attr = f' class="{css_class}"' if css_class else ""
-                cells.append(f"<td{class_attr}>{escape(value)}</td>")
-        body_rows.append(f"<tr>{''.join(cells)}</tr>")
+    body_rows = [
+        f"<tr>{_render_table_cells(row, resolved_keys, severity_key, status_key, mono_keys, strong_keys)}</tr>"
+        for row in rows
+    ]
 
     render_html_block(
         f"""
@@ -214,6 +309,30 @@ def render_data_table(
         </div>
         """
     )
+
+
+def _render_table_cells(
+    row: Mapping[str, str],
+    keys: Sequence[str],
+    severity_key: str | None,
+    status_key: str | None,
+    mono_keys: Sequence[str],
+    strong_keys: Sequence[str],
+) -> str:
+    cells = []
+    for key in keys:
+        value = str(row.get(key, ""))
+        if key == severity_key:
+            cells.append(f"<td>{severity_badge(value)}</td>")
+        elif key == status_key:
+            cells.append(f"<td>{status_badge(value)}</td>")
+        else:
+            css_class = " ".join(
+                filter(None, ["mono" if key in mono_keys else "", "strong" if key in strong_keys else ""])
+            )
+            class_attr = f' class="{css_class}"' if css_class else ""
+            cells.append(f"<td{class_attr}>{escape(value)}</td>")
+    return "".join(cells)
 
 
 def render_risk_gauge(score: int, label: str) -> None:
@@ -252,16 +371,17 @@ def render_timeline(events: Sequence[Mapping[str, str]]) -> None:
     Args:
         events: Sequence of dicts with ``time``, ``event``, and optional ``detail``.
     """
-    items = "".join(
-        f"""
+    rendered_items = []
+    for event in events:
+        item = f"""
         <div class="soc-timeline-item">
           <div class="soc-timeline-time">{escape(str(event.get('time', '')))}</div>
           <div class="soc-timeline-event">{escape(str(event.get('event', '')))}</div>
           <div class="soc-timeline-detail">{escape(str(event.get('detail', '')))}</div>
         </div>
         """
-        for event in events
-    )
+        rendered_items.append(item)
+    items = "".join(rendered_items)
     render_html_block(f'<div class="soc-timeline">{items}</div>')
 
 

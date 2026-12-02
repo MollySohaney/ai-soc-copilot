@@ -87,6 +87,7 @@ def _generate_case_number(db: Session) -> str:
 @router.get("", response_model=PaginatedCases)
 def list_cases(
     status: CaseStatusEnum | None = None,
+    active: bool = False,
     priority: CasePriorityEnum | None = None,
     assignee: str | None = Query(default=None, min_length=1, max_length=64),
     page: int = Query(default=1, ge=1, le=10_000),
@@ -97,6 +98,7 @@ def list_cases(
 
     Args:
         status: Filter cases by exact workflow status.
+        active: Only cases that are open or in progress.
         priority: Filter cases by exact priority.
         assignee: Filter cases by exact assignee, case-insensitive.
         page: The 1-indexed page number to return.
@@ -109,6 +111,8 @@ def list_cases(
     filters = []
     if status is not None:
         filters.append(Case.status == status)
+    if active:
+        filters.append(Case.status.in_((CaseStatusEnum.OPEN, CaseStatusEnum.IN_PROGRESS)))
     if priority is not None:
         filters.append(Case.priority == priority)
     if assignee is not None:

@@ -17,6 +17,7 @@ from ..components.layout import (
     render_timeline,
 )
 from ..components.theme import render_shell_end, render_shell_start
+from ..components.source_links import select_table_row
 from ..data.mock_data import REPORT_METRICS, REPORT_PREVIEW, REPORTS
 from config.settings import AppConfig
 
@@ -32,9 +33,18 @@ def _render_table() -> None:
             severity_key="severity",
             status_key="status",
             strong_keys=["report"],
+            selection_key="reports_table_selection",
+            on_row_select=lambda: select_table_row(
+                "reports_table_selection", [row["report"] for row in REPORTS], "report"
+            ),
         )
+        selected = st.session_state.get("selected_report")
+        selected_row = next((row for row in REPORTS if row["report"] == selected), None)
+        if selected_row:
+            st.markdown("#### Selected report source")
+            st.json(selected_row)
         render_html_block(
-            '<div class="soc-footer">Select a report below to preview its contents and export options.</div>'
+            '<div class="soc-footer">Sample reports below show the preview layout. Export is not enabled.</div>'
         )
 
 
@@ -78,13 +88,7 @@ def _render_preview() -> None:
         render_html_block('<div class="soc-card-label" style="margin-top:1rem;">ANALYST NOTES</div>')
         render_html_block(f'<p class="soc-note">{preview["analyst_notes"]}</p>')
 
-    col1, col2, col3 = st.columns(3)
-    with col1:
-        st.button("Export PDF", type="primary", use_container_width=True, key="export_pdf")
-    with col2:
-        st.button("Export DOCX", use_container_width=True, key="export_docx")
-    with col3:
-        st.button("Export Markdown", use_container_width=True, key="export_md")
+    st.caption("Exports are not enabled in this preview.")
 
 
 def render(config: AppConfig) -> None:
@@ -101,16 +105,12 @@ def render(config: AppConfig) -> None:
         status_chips=[("Data source", "Mock/demo data"), ("Export target", "Local only")],
     )
 
-    col_header, col_action = st.columns([4, 1])
-    with col_action:
-        if api_state.has_permission(Permission.REQUEST_AI) and st.button(
-            "Generate report", type="primary", key="generate_report_cta"
-        ):
-            st.session_state["report_generation_requested"] = True
-
     with st.container(border=True):
         st.subheader("Evidence-grounded draft")
-        st.caption("Drafts use confirmed content linked to one case. Recommendations are advisory only.")
+        if api_state.has_permission(Permission.REQUEST_AI):
+            st.caption("Drafts use confirmed content linked to one case. Recommendations are advisory only.")
+        else:
+            st.caption("Visitor preview: the sample report below is static. AI drafting requires an analyst account.")
         try:
             cases = cases_api.list_cases(page=1, page_size=100, client=api_state.get_client())
         except ApiClientError as error:

@@ -86,3 +86,30 @@ def require_login_abuse_control(
         yield
     finally:
         lease.release()
+
+
+def require_public_abuse_control(scope: str):  # noqa: ANN201
+    """Bound public unauthenticated routes by client address."""
+
+    def dependency(
+        request: Request,
+        db: Session = Depends(get_db),
+        config: AppConfig = Depends(load_config),
+        limiter: AbuseLimiter = Depends(get_abuse_limiter),
+    ) -> Iterator[None]:
+        client_host = request.client.host if request.client else "unknown"
+        key = limiter.key(scope=scope, identity=f"ip:{client_host}")
+        lease, retry_after = limiter.acquire(
+            key,
+            max_requests=config.login_rate_limit,
+            window_seconds=config.abuse_rate_window_seconds,
+            max_concurrent=config.login_concurrency_limit,
+        )
+        if lease is None:
+            _reject(db=db, action=scope, retry_after=retry_after, principal=None)
+        try:
+            yield
+        finally:
+            lease.release()
+
+    return dependency

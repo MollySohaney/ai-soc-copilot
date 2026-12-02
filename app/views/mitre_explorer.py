@@ -6,6 +6,7 @@ import streamlit as st
 
 from ..components.layout import render_bullet_list, render_data_table, render_html_block
 from ..components.theme import render_shell_end, render_shell_start
+from ..components.source_links import select_table_row
 from ..data.mock_data import MITRE_TACTICS, MITRE_TECHNIQUES
 from config.settings import AppConfig
 
@@ -43,7 +44,7 @@ def render(config: AppConfig) -> None:
             if st.button(
                 tactic,
                 key=f"tactic_{tactic}",
-                use_container_width=True,
+                width="stretch",
                 type="primary" if selected_tactic == tactic else "secondary",
             ):
                 st.session_state["mitre_selected_tactic"] = tactic
@@ -69,11 +70,19 @@ def render(config: AppConfig) -> None:
                 keys=["id", "name", "tactics"],
                 mono_keys=["id"],
                 strong_keys=["name"],
+                selection_key="mitre_technique_table_selection",
+                on_row_select=lambda: select_table_row(
+                    "mitre_technique_table_selection", [t["id"] for t in techniques], "mitre"
+                ),
             )
         else:
             render_html_block('<div class="soc-note">No techniques match this search.</div>')
 
     st.markdown("##### Inspect a technique")
+    requested = st.session_state.get("mitre_technique_selector")
+    if requested is not None and requested not in _technique_lookup():
+        st.session_state.pop("mitre_technique_selector")
+        st.warning(f"{requested} is not in this sample catalog. The details below are for a different technique.")
     selected_technique_id = st.selectbox(
         "Select a technique",
         options=[t["id"] for t in techniques] or [t["id"] for t in MITRE_TECHNIQUES],

@@ -56,11 +56,8 @@ def test_integrations_page_renders_ingestion_status(integrations_app: AppTest) -
 
 
 def test_integrations_page_renders_recent_ingested_events(integrations_app: AppTest) -> None:
-    """The page displays recently ingested events and raw evidence controls."""
+    """The page displays selectable events that open their source detail."""
     markdown = "\n".join(element.value for element in integrations_app.markdown)
-    select_labels = [select.label for select in integrations_app.selectbox]
-    expander_labels = [expander.label for expander in integrations_app.expander]
 
     assert "Recently ingested events" in markdown
-    assert "Raw evidence event" in select_labels
-    assert "Raw source evidence" in expander_labels
+    assert any(table.key == "ingested_events_selection" for table in integrations_app.dataframe)
