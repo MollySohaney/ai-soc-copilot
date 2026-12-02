@@ -11,8 +11,8 @@ a tagged release. No release has been tagged yet.
 
 ## [Unreleased]
 
-Phase 7: portfolio demonstration, documentation, and release preparation. No product
-features were added.
+Phase 7: portfolio demonstration, documentation, and release preparation, plus a
+read-only visitor demo and the UI navigation it needed.
 
 ### Added
 
@@ -26,6 +26,14 @@ features were added.
 - `scripts/demo_pipeline.py`, which drives fixture ingestion and detection execution
   over the API, neither of which had a command-line entry point
 - A `Makefile` wrapping the documented commands
+- Read-only visitor demo. "Explore the demo" signs in without a password through
+  `POST /api/v1/auth/demo-session`, as a `demo-visitor` Viewer account that cannot
+  change data. The endpoint is rate limited and controlled by `PUBLIC_DEMO_ENABLED`;
+  `make demo-visitor` provisions the account
+- An Events page, and cards, table rows, and AI evidence citations that open the alert,
+  case, event, or MITRE technique they refer to
+- `active=true` filter on `GET /api/v1/cases`, returning open and in-progress cases
+- MITRE sample techniques T1098.004 and T1548.003
 - This changelog
 
 ### Changed
@@ -44,8 +52,10 @@ features were added.
   send the `Authorization` header that Phase 6 made mandatory
 - The four phase regression gates are marked as point-in-time historical records
 - `db/reset_demo.py` falls back to `APP_ENV` when `ENVIRONMENT` is unset
-- Dependency bumps: streamlit to 1.63.0, pandas to 3.0.5, httpx to 0.28.1, and psycopg
-  to 3.3.5, with the README stack table updated to match
+- Dependency bumps: streamlit to 1.68.0, pandas to 3.0.6, httpx to 0.28.1, psycopg to
+  3.3.5, pytest to 9.1.1, starlette to 1.7.0, and uvicorn to 0.54.0, with the README
+  stack table updated to match. Streamlit 1.68 was needed so pillow can move to 13,
+  which fixes advisories that failed the dependency audit
 
 ### Fixed
 
@@ -55,6 +65,27 @@ features were added.
 - `test_body_media_query_and_path_boundaries` searched the whole validation error for
   the rejected path value `-1`, including the random UUID request ID, so it failed
   about one run in four. The request ID is now excluded
+- `make reset` aborted on PostgreSQL. `db/reset_demo.py` deleted from `audit_events`,
+  which the append-only trigger rejects, so the documented way to restore a demo
+  database failed outright. The reset now lifts the trigger inside its own transaction
+  and restores it before committing, leaving the append-only guarantee intact for
+  normal operation
+- Re-seeding never repaired detection rules that predated a column. `get_or_create`
+  applies defaults on insert only, so rules on an upgraded database kept
+  `enabled_for_execution=False`, every rule reported "skipped" instead of executing,
+  and `scripts/demo_pipeline.py` printed that as an OK step. Seeded rule configuration
+  now converges on the spec, while alerts, cases, and events keep their analyst state
+- The reset tests covered only the four refusal guards, and the rest of the suite runs
+  on SQLite, where the append-only trigger does not exist. The delete-and-reseed path
+  is now exercised against PostgreSQL
+
+- Rendering AI evidence citations crashed the investigation page with a `TypeError`
+  because the evidence links were created without a widget key prefix
+- The Open Cases card counted open and in-progress cases but opened a list of open cases
+  only, so the numbers disagreed
+- Opening an unknown MITRE technique silently showed a different one. It now warns that
+  the technique is not in the sample catalog
+- Clickable cards, rows, and Copilot replies did not fill their full height
 
 ### Removed
 

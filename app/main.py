@@ -22,6 +22,7 @@ from app.views import (
     analyze_alert,
     cases,
     dashboard,
+    events,
     integrations,
     investigations,
     mitre_explorer,
@@ -89,13 +90,19 @@ def build_navigation() -> dict[str, NavigationItem]:
                 config=config,
                 upload_service=AlertUploadService(config=config),
             ),
-            permission=Permission.REQUEST_AI,
+            permission=Permission.READ_SOC,
         ),
         "Investigations": NavigationItem(
             key="investigations",
             label="Investigations",
             icon="▤",
             renderer=investigations.render,
+        ),
+        "Events": NavigationItem(
+            key="events",
+            label="Events",
+            icon="◷",
+            renderer=events.render,
         ),
         "Cases": NavigationItem(
             key="cases",
@@ -158,6 +165,7 @@ def render_sidebar_navigation(navigation: dict[str, NavigationItem]) -> str:
         "Dashboard",
         "Analyze Alert",
         "Investigations",
+        "Events",
         "Cases",
         "MITRE ATT&CK",
         "Detection Rules",
@@ -174,7 +182,7 @@ def render_sidebar_navigation(navigation: dict[str, NavigationItem]) -> str:
         if st.sidebar.button(
             f"{item.icon} {item.label}",
             key=f"nav_{item.key}",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current_page == page_name else "secondary",
         ):
             current_page = page_name
@@ -209,6 +217,7 @@ def main() -> None:
         render_login(config, message=auth_message)
         return
 
+
     render_sidebar_brand(
         title=config.app_name,
         subtitle="Security Operations Assistant",
@@ -217,8 +226,11 @@ def main() -> None:
     navigation = build_navigation()
     current_user = api_state.get_current_user()
     if current_user is not None:
-        role_label = current_user.role.value.replace("_", " ").title()
-        st.sidebar.caption(f"Signed in as {current_user.username} · {role_label}")
+        if api_state.is_public_demo():
+            st.sidebar.caption("Visitor demo · read-only")
+        else:
+            role_label = current_user.role.value.replace("_", " ").title()
+            st.sidebar.caption(f"Signed in as {current_user.username} · {role_label}")
     if st.sidebar.button(
         "Sign out",
         icon=":material/logout:",
@@ -229,6 +241,11 @@ def main() -> None:
         st.rerun()
     selection = render_sidebar_navigation(navigation)
     render_sidebar_status()
+    if api_state.is_public_demo():
+        st.info(
+            "Visitor demo · synthetic seeded data · read-only. AI examples use simulated responses; no external AI service is called.",
+            icon=":material/info:",
+        )
 
     logger.info("Rendering page", extra={"page": selection})
     navigation[selection].renderer(config)

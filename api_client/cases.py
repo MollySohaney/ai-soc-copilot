@@ -13,6 +13,7 @@ from db.models.enums import CasePriorityEnum, CaseStatusEnum
 def list_cases(
     *,
     status: CaseStatusEnum | None = None,
+    active: bool = False,
     priority: CasePriorityEnum | None = None,
     assignee: str | None = None,
     page: int = 1,
@@ -23,6 +24,7 @@ def list_cases(
 
     Args:
         status: Filter cases by exact workflow status.
+        active: Only cases that are open or in progress.
         priority: Filter cases by exact priority.
         assignee: Filter cases by exact assignee, case-insensitive.
         page: The 1-indexed page number to return.
@@ -35,6 +37,7 @@ def list_cases(
     """
     params = clean_params(
         status=status.value if status is not None else None,
+        active=True if active else None,
         priority=priority.value if priority is not None else None,
         assignee=assignee,
         page=page,
