@@ -73,8 +73,8 @@ def render_sidebar_status() -> None:
         <div class="soc-status-panel">
           <div class="soc-status-title">System Status</div>
           <div class="soc-status-row">
-            <span>Local AI</span>
-            <span class="soc-status-dot">Ready</span>
+            <span>AI examples</span>
+            <span class="soc-status-dot mock">Simulated</span>
           </div>
           <div class="soc-status-row">
             <span>Threat Intel</span>

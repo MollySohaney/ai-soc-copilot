@@ -8,7 +8,7 @@ PYTHON ?= python
 DEMO_USERNAME ?= demo-admin
 
 .DEFAULT_GOAL := help
-.PHONY: help install db-up db-down migrate seed admin setup pipeline api ui smoke test reset
+.PHONY: help install db-up db-down migrate seed admin demo-visitor setup pipeline api ui smoke test reset
 
 help: ## Show the available targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -37,7 +37,10 @@ seed: ## Load the deterministic demo dataset (idempotent)
 admin: ## Create the demo admin account (idempotent; prints a password once if DEMO_PASSWORD is unset)
 	$(PYTHON) -m db.bootstrap_user --username $(DEMO_USERNAME) --role admin --generate-password
 
-setup: db-up migrate seed admin ## Take a clean machine to a seeded, ready database
+demo-visitor: ## Provision the passwordless read-only visitor identity
+	$(PYTHON) -m db.bootstrap_demo_visitor
+
+setup: db-up migrate seed admin demo-visitor ## Take a clean machine to a seeded, ready database
 	@echo ""
 	@echo "Database is ready. Start the two processes with 'make api' and 'make ui'."
 

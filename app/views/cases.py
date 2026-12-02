@@ -14,6 +14,7 @@ from ..components.layout import (
     ALERT_STATUS_DISPLAY,
     CASE_STATUS_DISPLAY,
     CASE_STATUS_FROM_DISPLAY,
+    render_clickable_block,
     render_data_table,
     render_html_block,
     render_timeline,
@@ -21,10 +22,13 @@ from ..components.layout import (
     status_badge,
 )
 from ..components.theme import render_shell_end, render_shell_start
+from ..components.source_links import navigate_to_source, select_table_row
 from config.settings import AppConfig
 
 PRIORITY_OPTIONS = ["All"] + [item.value for item in CasePriorityEnum]
-STATUS_OPTIONS = ["All"] + [CASE_STATUS_DISPLAY[item] for item in CaseStatusEnum]
+# Matches what the dashboard's "Open Cases" count includes.
+ACTIVE_STATUS_LABEL = "Open or Investigating"
+STATUS_OPTIONS = ["All", ACTIVE_STATUS_LABEL] + [CASE_STATUS_DISPLAY[item] for item in CaseStatusEnum]
 PAGE_SIZE_OPTIONS = [10, 20, 50]
 
 
@@ -40,7 +44,8 @@ def _render_filters() -> dict:
         page_size = st.selectbox("Page Size", options=PAGE_SIZE_OPTIONS, index=1, key="cases_filter_page_size")
 
     return {
-        "status": CASE_STATUS_FROM_DISPLAY[status_label] if status_label != "All" else None,
+        "status": CASE_STATUS_FROM_DISPLAY.get(status_label),
+        "active": status_label == ACTIVE_STATUS_LABEL,
         "priority": CasePriorityEnum(priority) if priority != "All" else None,
         "assignee": assignee or None,
         "page_size": page_size,
@@ -104,6 +109,7 @@ def _render_list() -> None:
             try:
                 result = cases_api.list_cases(
                     status=filters["status"],
+                    active=filters["active"],
                     priority=filters["priority"],
                     assignee=filters["assignee"],
                     page=page,
@@ -137,6 +143,10 @@ def _render_list() -> None:
             status_key="status",
             mono_keys=["case_number"],
             strong_keys=["title"],
+            selection_key="cases_table_selection",
+            on_row_select=lambda: select_table_row(
+                "cases_table_selection", [case.id for case in result.items], "case"
+            ),
         )
 
         col_prev, col_page_info, col_next = st.columns([1, 3, 1])
@@ -155,19 +165,6 @@ def _render_list() -> None:
                 st.session_state["cases_page"] = page + 1
                 st.rerun()
 
-        st.markdown("##### Open a case")
-        selected = st.selectbox(
-            "Select a case to view details",
-            options=[case.id for case in result.items],
-            format_func=lambda case_id: next(
-                f"{c.case_number} — {c.title}" for c in result.items if c.id == case_id
-            ),
-            key="case_selector",
-            label_visibility="collapsed",
-        )
-        if st.button("View Case", type="primary", key="open_case"):
-            st.session_state["selected_case"] = selected
-
 
 def _render_alerts_tab(case) -> None:
     can_mutate = api_state.has_permission(Permission.MUTATE_INVESTIGATIONS)
@@ -178,7 +175,7 @@ def _render_alerts_tab(case) -> None:
             for alert in case.alerts:
                 col_info, col_action = st.columns([5, 1])
                 with col_info:
-                    render_html_block(
+                    render_clickable_block(
                         f"""
                         <div class="soc-alert-row">
                           <div>
@@ -186,7 +183,11 @@ def _render_alerts_tab(case) -> None:
                             <div class="soc-alert-copy">{severity_badge(alert.severity.value.capitalize())} {status_badge(ALERT_STATUS_DISPLAY[alert.status])}</div>
                           </div>
                         </div>
-                        """
+                        """,
+                        label=f"Open alert {alert.id} — {alert.title}",
+                        key=f"case_alert_source_{case.id}_{alert.id}",
+                        on_click=navigate_to_source,
+                        args=("alert", alert.id),
                     )
                 with col_action:
                     if can_mutate and st.button("Remove", key=f"remove_alert_{case.id}_{alert.id}"):

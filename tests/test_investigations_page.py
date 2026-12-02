@@ -21,6 +21,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.components import api_state
+from config.settings import load_config
 
 SCRIPT_PATH = str(Path(__file__).parent / "_apptest_scripts" / "investigations_script.py")
 
@@ -48,20 +49,17 @@ def detail_app(monkeypatch: pytest.MonkeyPatch, api_client_transport: httpx.Clie
     return at
 
 
-def _table_markup(at: AppTest) -> str:
-    for element in at.markdown:
-        if "soc-table-wrap" in element.value:
-            return element.value
-    raise AssertionError("Alerts table markup not found in rendered page.")
+def _table(at: AppTest):
+    if at.dataframe:
+        return at.dataframe[0].value
+    raise AssertionError("Selectable alerts table not found in rendered page.")
 
 
 def test_list_view_renders_all_seeded_alerts(list_app: AppTest) -> None:
     """The alerts table and columns render correctly for the full seeded set (13 alerts, page size 20)."""
-    table_markup = _table_markup(list_app)
-
-    assert table_markup.count("<tr>") == 14  # 1 header + 13 seeded alerts
-    for column in ["ID", "Alert", "Severity", "Status", "Host", "User", "Created"]:
-        assert f"<th>{column}</th>" in table_markup
+    table = _table(list_app)
+    assert len(table.index) == 13
+    assert list(table.columns) == ["ID", "Alert", "Severity", "Status", "Host", "User", "Created"]
 
     page_info = next(
         element.value for element in list_app.markdown if "alerts</div>" in element.value
@@ -90,8 +88,8 @@ def test_timeline_and_evidence_tabs_show_linked_event_count(detail_app: AppTest)
     timeline_markup = tabs[tab_labels.index("Timeline")].markdown[0].value
     assert timeline_markup.count("soc-timeline-item") == 7
 
-    evidence_markup = tabs[tab_labels.index("Evidence")].markdown[0].value
-    assert evidence_markup.count("<tr>") == 8  # 1 header + 7 event rows
+    evidence_table = tabs[tab_labels.index("Evidence")].dataframe[0].value
+    assert len(evidence_table.index) == 7
 
 
 def test_update_status_mutates_and_rerenders_new_status(detail_app: AppTest) -> None:
@@ -125,3 +123,29 @@ def test_ai_assistance_requires_explicit_action_and_shows_unavailable_state(deta
 
     assert not detail_app.exception
     assert any("unavailable" in element.value.lower() for element in detail_app.warning)
+
+
+def test_successful_ai_analysis_renders_clickable_evidence_citations(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest, detail_app: AppTest
+) -> None:
+    """A completed analysis renders its citations, and clicking one targets the cited event."""
+    monkeypatch.setenv("AI_ENABLED", "true")
+    monkeypatch.setenv("AI_PROVIDER", "fake")
+    # load_config is cached, so drop it here and again afterwards to avoid leaking into other tests.
+    load_config.cache_clear()
+    request.addfinalizer(load_config.cache_clear)
+
+    detail_app.button(key=f"analyze_with_ai_{BRUTE_FORCE_ALERT_ID}").click()
+    detail_app.run(timeout=15)
+
+    assert not detail_app.exception
+    citations = [button for button in detail_app.button if button.label.startswith("Open Event · ")]
+    assert citations
+
+    cited_event = citations[0].label.removeprefix("Open Event · ")
+    citations[0].click()
+    detail_app.run(timeout=15)
+
+    assert not detail_app.exception
+    assert detail_app.session_state["selected_page"] == "Events"
+    assert detail_app.session_state["selected_event_key"] == cited_event

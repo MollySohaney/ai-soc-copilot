@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import streamlit as st
 
+from ..components import api_state
 from ..components.layout import (
     render_checklist,
     render_bullet_list,
@@ -48,7 +49,7 @@ def _render_upload_tab(config: AppConfig, upload_service: AlertUploadService) ->
             return
 
         st.success(result.message)
-        if st.button("Analyze Alert", type="primary", key="analyze_from_upload"):
+        if st.button("Show sample output", type="primary", key="analyze_from_upload"):
             st.session_state["analysis_ready"] = True
 
 
@@ -63,13 +64,14 @@ def _render_paste_tab() -> None:
             label_visibility="collapsed",
         )
         st.selectbox("Platform", options=PLATFORM_OPTIONS, index=0, key="analyze_platform")
-        if st.button("Analyze Alert", type="primary", key="analyze_from_paste"):
+        if st.button("Show sample output", type="primary", key="analyze_from_paste"):
             st.session_state["analysis_ready"] = True
 
 
 def _render_analysis_results() -> None:
     with st.container(border=True):
-        render_html_block('<div class="soc-section-title">AI Analysis</div>')
+        render_html_block('<div class="soc-section-title">Simulated analysis</div>')
+        st.caption("This is fixed sample output. It does not analyze the pasted alert or call an AI provider.")
         render_html_block(f'<p class="soc-note">{ANALYSIS_RESULT["summary"]}</p>')
         render_html_block(
             f"""
@@ -129,16 +131,7 @@ def _render_analysis_results() -> None:
                 render_html_block(f'<div class="soc-case-name">{stage}</div>')
                 render_bullet_list(actions)
 
-    st.markdown('<div style="margin-top:1.2rem;"></div>', unsafe_allow_html=True)
-    action_cols = st.columns(4)
-    with action_cols[0]:
-        st.button("Start Investigation", type="primary", use_container_width=True, key="action_start_investigation")
-    with action_cols[1]:
-        st.button("Ask Copilot", use_container_width=True, key="action_ask_copilot")
-    with action_cols[2]:
-        st.button("Generate Report", use_container_width=True, key="action_generate_report")
-    with action_cols[3]:
-        st.button("Export Analysis", use_container_width=True, key="action_export_analysis")
+    st.caption("Follow-up actions are not part of this sample workflow.")
 
 
 def render(config: AppConfig, upload_service: AlertUploadService) -> None:
@@ -150,16 +143,22 @@ def render(config: AppConfig, upload_service: AlertUploadService) -> None:
     """
     render_shell_start(
         title="Analyze Alert",
-        description="Upload or paste a security alert for AI-assisted investigation.",
+        description="Preview the alert-analysis experience with a sample alert and simulated output.",
         breadcrumb="SOC workspace / analyze",
-        status_chips=[("Local AI", "Mock Mode")],
+        status_chips=[("Analysis", "Sample preview")],
     )
 
-    tab_upload, tab_paste = st.tabs(["Upload File", "Paste Alert"])
-    with tab_upload:
-        _render_upload_tab(config, upload_service)
-    with tab_paste:
-        _render_paste_tab()
+    if api_state.is_public_demo():
+        st.info("File uploads are disabled in visitor mode. Use the sample alert below.", icon=":material/description:")
+        paste_tab = st.tabs(["Paste sample alert"])[0]
+        with paste_tab:
+            _render_paste_tab()
+    else:
+        tab_upload, tab_paste = st.tabs(["Upload File", "Paste Alert"])
+        with tab_upload:
+            _render_upload_tab(config, upload_service)
+        with tab_paste:
+            _render_paste_tab()
 
     if st.session_state.get("analysis_ready"):
         st.markdown('<div style="margin-top:1.4rem;"></div>', unsafe_allow_html=True)
