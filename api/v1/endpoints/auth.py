@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.dependencies.auth import require_authenticated_user
-from api.dependencies.limits import require_login_abuse_control
+from api.dependencies.limits import require_login_abuse_control, require_public_abuse_control
 from api.schemas.auth import LoginRequest, LoginResponse, UserRead
 from backend.security.auth import (
     AuthenticatedPrincipal,
@@ -17,9 +18,11 @@ from backend.security.auth import (
 from backend.security.login_limiter import LoginAttemptLimiter, get_login_limiter
 from backend.audit import AuditService
 from config.settings import AppConfig, load_config
+from db.models import RoleEnum, User
 from db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+PUBLIC_DEMO_USERNAME = "demo-visitor"
 
 
 @router.post(
@@ -77,6 +80,42 @@ def login(
     issued = issue_session(db, user=user, config=config)
     AuditService(db).record(
         action="auth.login",
+        outcome="succeeded",
+        actor=user,
+        target_type="auth_session",
+        target_id=issued.session.id,
+    )
+    db.commit()
+    return LoginResponse(
+        access_token=issued.access_token,
+        expires_at=issued.session.absolute_expires_at,
+        user=UserRead.model_validate(user),
+    )
+
+
+@router.post(
+    "/demo-session",
+    response_model=LoginResponse,
+    dependencies=[Depends(require_public_abuse_control("demo_session"))],
+)
+def create_demo_session(
+    db: Session = Depends(get_db),
+    config: AppConfig = Depends(load_config),
+) -> LoginResponse:
+    """Issue a read-only visitor session for the pre-provisioned demo identity."""
+    if not config.public_demo_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+
+    user = db.scalar(select(User).where(User.username == PUBLIC_DEMO_USERNAME))
+    if user is None or not user.is_active or user.role != RoleEnum.VIEWER:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The visitor demo is not initialized. Run `make setup` and try again.",
+        )
+
+    issued = issue_session(db, user=user, config=config)
+    AuditService(db).record(
+        action="auth.demo_session",
         outcome="succeeded",
         actor=user,
         target_type="auth_session",

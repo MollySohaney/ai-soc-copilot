@@ -21,6 +21,16 @@ def login(
     return LoginResponse.model_validate(response.json())
 
 
+def create_demo_session(*, client: httpx.Client | None = None) -> LoginResponse:
+    """Start one read-only session for the public seeded-data demo."""
+    response = _request(
+        client or get_default_client(),
+        "POST",
+        "/auth/demo-session",
+    )
+    return LoginResponse.model_validate(response.json())
+
+
 def get_current_user(*, client: httpx.Client | None = None) -> UserRead:
     """Validate the current session and return safe user fields."""
     response = _request(client or get_default_client(), "GET", "/auth/me")

@@ -456,6 +456,30 @@ MITRE_TECHNIQUES = [
             "Unsigned executables written to temp directories",
         ],
     },
+    {
+        "id": "T1098.004",
+        "name": "Account Manipulation: SSH Authorized Keys",
+        "tactics": ["Persistence", "Privilege Escalation"],
+        "description": "Adversaries may modify SSH authorized_keys files to maintain access to a compromised account.",
+        "observed_in": 2,
+        "related_investigations": 1,
+        "detections": [
+            "Writes to authorized_keys files",
+            "Permission changes on a user's .ssh directory",
+        ],
+    },
+    {
+        "id": "T1548.003",
+        "name": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching",
+        "tactics": ["Privilege Escalation", "Defense Evasion"],
+        "description": "Adversaries may use sudo or its cached credentials to run commands with elevated privileges.",
+        "observed_in": 2,
+        "related_investigations": 1,
+        "detections": [
+            "Root shells spawned through sudo",
+            "Sensitive commands run through sudo",
+        ],
+    },
 ]
 
 
