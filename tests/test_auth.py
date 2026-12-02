@@ -122,6 +122,7 @@ def test_every_non_public_api_operation_requires_authentication(
         ("GET", "/api/v1/health"),
         ("GET", "/api/v1/ready"),
         ("POST", "/api/v1/auth/login"),
+            ("POST", "/api/v1/auth/demo-session"),
     }
     checked: set[tuple[str, str]] = set()
     for route_path, operations in app.openapi()["paths"].items():

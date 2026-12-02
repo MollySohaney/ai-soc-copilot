@@ -10,6 +10,7 @@ from api_client.http import _request, clean_params, get_default_client
 
 def list_events(
     *,
+    event_id: str | None = None,
     page: int = 1,
     page_size: int = 20,
     client: httpx.Client | None = None,
@@ -17,6 +18,7 @@ def list_events(
     """List telemetry events, paginated and sorted by most recent first.
 
     Args:
+        event_id: Exact normalized event identifier to resolve an evidence citation.
         page: The 1-indexed page number to return.
         page_size: The number of events per page.
         client: The httpx client to issue the request with; defaults to the
@@ -25,7 +27,7 @@ def list_events(
     Returns:
         A page of telemetry events along with pagination metadata.
     """
-    params = clean_params(page=page, page_size=page_size)
+    params = clean_params(event_id=event_id, page=page, page_size=page_size)
     response = _request(client or get_default_client(), "GET", "/events", params=params)
     return PaginatedEvents.model_validate(response.json())
 

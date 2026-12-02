@@ -13,7 +13,8 @@ from api_client.http import ApiClientError
 from backend.security.rbac import Permission
 
 from ..components import api_state
-from ..components.layout import render_html_block, render_integration_cards
+from ..components.layout import render_data_table, render_html_block, render_integration_cards
+from ..components.source_links import select_table_row
 from ..components.theme import render_shell_end, render_shell_start
 from ..data.mock_data import SIEM_INTEGRATIONS, TI_INTEGRATIONS
 from config.settings import AppConfig
@@ -35,6 +36,15 @@ def _load_ingestion_runs():
 @st.cache_data(ttl=15)
 def _load_recent_events():
     return events_api.list_events(page_size=100, client=api_state.get_client())
+
+
+def _select_ingestion_run(runs) -> None:  # noqa: ANN001
+    selection = st.session_state.get("ingestion_runs_selection")
+    selected_rows = selection.get("selection", {}).get("rows", []) if selection else []
+    if selected_rows:
+        index = selected_rows[0]
+        if 0 <= index < len(runs.items):
+            st.session_state["selected_ingestion_run"] = runs.items[index]
 
 
 def render(config: AppConfig) -> None:
@@ -72,11 +82,7 @@ def render(config: AppConfig) -> None:
         ti_cols = st.columns(3)
         for index, source in enumerate(TI_INTEGRATIONS):
             with ti_cols[index]:
-                st.button(
-                    f"Configure {source['name']}",
-                    width="stretch",
-                    key=f"configure_{source['name']}",
-                )
+                st.caption(f"{source['name']}: setup is unavailable in this demo.")
 
     st.markdown('<div style="margin-top:1rem;"></div>', unsafe_allow_html=True)
     with st.container(border=True):
@@ -233,7 +239,17 @@ def _render_ingestion_status() -> None:
                 }
                 for run in runs.items
             ]
-            st.dataframe(run_rows, hide_index=True)
+            render_data_table(
+                columns=["Run", "Provider", "Source", "Status", "Fetched", "Persisted", "Failed"],
+                rows=run_rows,
+                keys=["run", "provider", "source", "status", "fetched", "persisted", "failed"],
+                selection_key="ingestion_runs_selection",
+                on_row_select=lambda: _select_ingestion_run(runs),
+            )
+            selected_run = st.session_state.get("selected_ingestion_run")
+            if selected_run:
+                with st.expander(f"Ingestion run {selected_run.id} source details", expanded=True):
+                    st.json(selected_run.model_dump(mode="json"))
 
 
 def _render_recent_ingested_events() -> None:
@@ -267,16 +283,15 @@ def _render_recent_ingested_events() -> None:
             }
             for event in ingested_events
         ]
-        st.dataframe(rows, hide_index=True)
-
-        selected_event_id = st.selectbox(
-            "Raw evidence event",
-            options=[event.id for event in ingested_events],
-            format_func=lambda event_id: f"Event {event_id}",
+        render_data_table(
+            columns=["ID", "Time", "Provider", "Source", "Category", "Action", "Host", "User", "Message"],
+            rows=rows,
+            keys=["id", "time", "provider", "source", "category", "action", "host", "user", "message"],
+            selection_key="ingested_events_selection",
+            on_row_select=lambda: select_table_row(
+                "ingested_events_selection", [event.id for event in ingested_events], "event"
+            ),
         )
-        selected = next(event for event in ingested_events if event.id == selected_event_id)
-        with st.expander("Raw source evidence"):
-            st.json(_raw_evidence(selected))
 
 
 def _raw_evidence(event: Any) -> dict[str, Any]:

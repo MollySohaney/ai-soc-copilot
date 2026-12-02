@@ -17,6 +17,7 @@ from api.schemas.dashboard import (
 from ..components import api_state
 from ..components.layout import (
     ALERT_STATUS_DISPLAY,
+    render_clickable_block,
     render_data_table,
     render_html_block,
     render_metric_grid,
@@ -79,7 +80,16 @@ def _render_metric_cards() -> None:
         {"label": "In Progress Alerts", "value": str(summary.in_progress_alerts), "delta": ""},
         {"label": "Open Cases", "value": str(summary.open_cases), "delta": ""},
     ]
-    render_metric_grid(metrics, columns=4)
+    render_metric_grid(
+        metrics,
+        columns=4,
+        link_targets=[
+            ("alert_filter", "all"),
+            ("alert_filter", "critical"),
+            ("alert_filter", "in_progress"),
+            ("case_filter", "open"),
+        ],
+    )
 
 
 def _render_activity_chart() -> None:
@@ -131,7 +141,13 @@ def _render_activity_chart() -> None:
         yaxis=dict(showgrid=True, gridcolor="rgba(133,164,255,0.08)", color="#7282a9"),
         hovermode="x unified",
     )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    fig.update_xaxes(fixedrange=True)
+    fig.update_yaxes(fixedrange=True)
+    st.plotly_chart(
+        fig,
+        width="stretch",
+        config={"displayModeBar": False, "scrollZoom": False},
+    )
 
 
 def _rgba(hex_color: str, alpha: float) -> str:
@@ -189,13 +205,13 @@ def _render_severity_distribution() -> None:
             )
         ],
     )
-    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
 
     rows = "".join(
         f"""
         <div class="soc-status-row">
-          <span class="soc-status-dot" style="--dot-color:{SEVERITY_COLORS[item['severity']]}">
-            <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:{SEVERITY_COLORS[item['severity']]};margin-right:0.4rem;"></span>
+          <span class="soc-severity-label">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:{SEVERITY_COLORS[item['severity']]};"></span>
             {SEVERITY_LABELS[item['severity']]}
           </span>
           <strong style="color:#f4f7ff;">{item['count']}</strong>
@@ -263,6 +279,10 @@ def _render_recent_alerts() -> None:
         status_key="status",
         mono_keys=["source_ip"],
         strong_keys=["alert"],
+        selection_key="dashboard_recent_alerts_selection",
+        row_source_ids=[alert.id for alert in recent.items],
+        row_source_type="alert",
+        column_widths=[10, 30, 13, 14, 11, 14, 8],
     )
 
 
@@ -281,9 +301,12 @@ def render(config: AppConfig, health_service: HealthService) -> None:
         status_chips=[("Environment", config.environment.upper())],
     )
 
-    col_header, col_action = st.columns([4, 1])
+    _, col_action = st.columns([4, 1])
     with col_action:
-        st.button("Analyze New Alert", type="primary", use_container_width=True, key="dashboard_analyze_cta")
+        label = "Try sample analysis" if api_state.is_public_demo() else "Analyze New Alert"
+        if st.button(label, type="primary", width="stretch", key="dashboard_analyze_cta"):
+            st.session_state["selected_page"] = "Analyze Alert"
+            st.rerun()
 
     _render_metric_cards()
 
