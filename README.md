@@ -99,7 +99,7 @@ the real case-scoped Q&A lives on the case detail view.
 | Layer | Choice |
 |---|---|
 | Language | Python 3.12 in CI, also runs on 3.14 |
-| Frontend | Streamlit 1.63 |
+| Frontend | Streamlit 1.68 |
 | API | FastAPI 0.141, Uvicorn, Pydantic 2 |
 | Persistence | PostgreSQL 16, SQLAlchemy 2.0, Alembic |
 | Auth | argon2 password hashing, opaque bearer sessions |
@@ -118,8 +118,9 @@ make setup
 ```
 
 `make setup` starts PostgreSQL and waits for its health check, applies migrations,
-loads the deterministic demo dataset, and creates a demo Admin. It is idempotent, so
-running it again changes nothing. The order matters and the target enforces it.
+loads the deterministic demo dataset, creates a demo Admin, and provisions a
+passwordless read-only visitor identity. It is idempotent, so running it again
+preserves existing records and credentials.
 
 The admin bootstrap prints a generated password once. Export it:
 
@@ -133,6 +134,13 @@ Then start the two processes, in separate terminals:
 make api    # FastAPI on :8000
 make ui     # Streamlit on :8501
 ```
+
+On the login screen, choose **Explore the demo** to enter as a read-only visitor.
+Visitors can browse the synthetic seeded alerts and cases without credentials.
+The sample alert analysis and floating Copilot use simulated responses; no external
+AI service is called. Set `PUBLIC_DEMO_ENABLED=false` in `.env` to hide visitor access.
+If the database was set up before visitor access was added, run `make demo-visitor`
+once to provision its read-only account.
 
 Check everything in one command:
 

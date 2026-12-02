@@ -385,6 +385,48 @@ button[kind="header"] *,
   justify-content: space-between;
 }
 
+[class*="st-key-click_area_"] {
+  position: relative;
+  cursor: pointer;
+}
+
+[class*="st-key-click_target_"] {
+  position: absolute !important;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  margin: 0 !important;
+}
+
+/* Streamlit wraps the button in its own divs; each must stretch or only a top strip is clickable. */
+[class*="st-key-click_target_"] div {
+  height: 100%;
+}
+
+[class*="st-key-click_target_"] button {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: transparent !important;
+  opacity: 0 !important;
+  cursor: pointer;
+}
+
+[class*="st-key-click_target_"] button:focus-visible {
+  opacity: 0.04 !important;
+  outline: 2px solid var(--accent) !important;
+}
+
+.soc-evidence-citation {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
 .soc-kpi-label {
   color: var(--text-secondary);
   font-size: 0.82rem;
@@ -976,6 +1018,13 @@ div[data-testid="stMetric"] {
   border-color: rgba(54, 211, 153, 0.22);
 }
 
+.soc-severity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+
 /* ---------------------------------------------------------------------- */
 /* Data tables                                                            */
 /* ---------------------------------------------------------------------- */
@@ -1010,6 +1059,42 @@ table.soc-table tbody td {
   color: var(--text-secondary);
   vertical-align: middle;
   white-space: nowrap;
+}
+
+.soc-clickable-table-header {
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.soc-clickable-table-header table.soc-table,
+.soc-clickable-table-row table.soc-table {
+  table-layout: fixed;
+}
+
+.soc-clickable-table-header thead th {
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.soc-clickable-table-row {
+  overflow: hidden;
+  border-right: 1px solid var(--border-soft);
+  border-left: 1px solid var(--border-soft);
+  border-bottom: 1px solid rgba(133, 164, 255, 0.08);
+  cursor: pointer;
+}
+
+.soc-clickable-table-row td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.st-key-dashboard_recent_alerts_selection_rows [data-testid="stVerticalBlock"] {
+  gap: 0 !important;
+}
+
+[class*="st-key-click_area_dashboard_recent_alerts_selection_row_"] {
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
 table.soc-table tbody tr:last-child td {

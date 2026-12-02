@@ -27,6 +27,7 @@ __all__ = [
     "get_current_user",
     "get_public_client",
     "has_permission",
+    "is_public_demo",
     "loading",
     "logout",
     "render_empty_state",
@@ -97,6 +98,12 @@ def has_permission(permission: Permission) -> bool:
     """Drive role-aware UI affordances without replacing server authorization."""
     user = get_current_user()
     return user is not None and role_has_permission(user.role, permission)
+
+
+def is_public_demo() -> bool:
+    """Return whether this tab is using the passwordless visitor identity."""
+    user = get_current_user()
+    return user is not None and user.username == "demo-visitor"
 
 
 def validate_authenticated_session() -> tuple[bool, str | None]:

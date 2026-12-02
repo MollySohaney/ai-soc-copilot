@@ -18,6 +18,7 @@ router = APIRouter(prefix="/events", tags=["events"])
 
 @router.get("", response_model=PaginatedEvents)
 def list_events(
+    event_id: str | None = Query(default=None, min_length=1, max_length=255),
     page: int = Query(default=1, ge=1, le=10_000),
     page_size: int = Query(default=20, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -32,10 +33,12 @@ def list_events(
     Returns:
         A page of telemetry events along with pagination metadata.
     """
-    total = db.scalar(select(func.count()).select_from(Event)) or 0
+    filters = [Event.event_id == event_id] if event_id is not None else []
+    total = db.scalar(select(func.count()).select_from(Event).where(*filters)) or 0
 
     stmt = (
         select(Event)
+        .where(*filters)
         .order_by(Event.timestamp.desc(), Event.id.desc())
         .offset((page - 1) * page_size)
         .limit(page_size)

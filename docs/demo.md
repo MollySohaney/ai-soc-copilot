@@ -25,6 +25,13 @@ make ui             # terminal 2
 make smoke          # terminal 3, expect six passes
 ```
 
+For a recruiter or visitor walkthrough, open the login screen and select
+**Explore the demo**. This creates a time-limited read-only session over the seeded
+synthetic dataset. No shared demo record can be changed from that session. The sample
+alert analysis and floating Copilot are clearly marked simulations; they make no AI
+provider calls. If the database predates this feature, run `make demo-visitor` once.
+Set `PUBLIC_DEMO_ENABLED=false` to turn off passwordless visitor access.
+
 `make admin` prints a generated password once. Export it before running anything that
 authenticates:
 
