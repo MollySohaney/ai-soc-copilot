@@ -16,7 +16,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.components.copilot import render_copilot_panel
 from app.components.auth import render_login
-from app.components import api_state
+from app.components import api_state, byok
 from app.components.theme import apply_theme, render_sidebar_brand, render_sidebar_status
 from app.views import (
     analyze_alert,
@@ -203,6 +203,51 @@ def render_sidebar_navigation(navigation: dict[str, NavigationItem]) -> str:
     return current_page
 
 
+STANDALONE_PAGES = ("Analyze Alert", "MITRE ATT&CK", "Threat Intelligence")
+
+
+def run_standalone(config: AppConfig, logger) -> None:
+    """Render the no-database experience: bring-your-own-key or simulated demo."""
+    mode = byok.get_mode()
+    if mode is None:
+        byok.render_gate(config)
+        return
+
+    render_sidebar_brand(title=config.app_name, subtitle="Security Operations Assistant")
+    st.sidebar.caption(
+        f"Your own key · {byok.get_model()}" if byok.is_live() else "Demo · simulated output"
+    )
+    if st.sidebar.button(
+        "End session", icon=":material/logout:", key="byok_end", width="stretch"
+    ):
+        byok.end_session()
+        st.rerun()
+
+    navigation = build_navigation()
+    current = st.session_state.get("selected_page", "Analyze Alert")
+    if current not in STANDALONE_PAGES:
+        current = "Analyze Alert"
+    for page_name in STANDALONE_PAGES:
+        item = navigation[page_name]
+        if st.sidebar.button(
+            f"{item.icon} {item.label}",
+            key=f"nav_{item.key}",
+            width="stretch",
+            type="primary" if current == page_name else "secondary",
+        ):
+            current = page_name
+    st.session_state["selected_page"] = current
+    render_sidebar_status()
+
+    if not byok.is_live():
+        st.info(
+            "Demo mode · simulated output. Start with your own API key to analyze real alerts.",
+            icon=":material/info:",
+        )
+    logger.info("Rendering page", extra={"page": current})
+    navigation[current].renderer(config)
+
+
 def main() -> None:
     """Load application dependencies and render the selected page."""
     config = load_config()
@@ -211,6 +256,10 @@ def main() -> None:
 
     configure_streamlit_page(config)
     apply_theme()
+
+    if config.standalone_mode:
+        run_standalone(config, logger)
+        return
 
     authenticated, auth_message = api_state.validate_authenticated_session()
     if not authenticated:
