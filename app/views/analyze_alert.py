@@ -44,7 +44,7 @@ def _run_live_analysis(alert_text: str, *, key: str) -> None:
 
 def _analysis_buttons(alert_text: str, *, key: str) -> None:
     if byok.is_live():
-        if st.button("Analyze with Claude", type="primary", key=f"live_{key}"):
+        if st.button("Analyze with my AI key", type="primary", key=f"live_{key}"):
             _run_live_analysis(alert_text, key=key)
     elif st.button("Show sample output", type="primary", key=f"sample_{key}"):
         st.session_state["analysis_ready"] = True

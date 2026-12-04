@@ -6,20 +6,11 @@ from time import monotonic
 
 import httpx
 
-from backend.ai.provider import (
-    AIProviderError,
-    AIRequest,
-    AIResponse,
-    AIResponseError,
-    AITimeoutError,
-    AIUnavailableError,
-    AIUsage,
-)
+from backend.ai.http_providers import _finish, post_json
+from backend.ai.provider import AIRequest, AIResponse, AIResponseError, AIUsage
 
 API_URL = "https://api.anthropic.com/v1/messages"
 API_VERSION = "2023-06-01"
-DEFAULT_MODEL = "claude-sonnet-5-5"
-MODEL_OPTIONS = ("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")
 
 
 class AnthropicProvider:
@@ -45,49 +36,12 @@ class AnthropicProvider:
             "anthropic-version": API_VERSION,
             "content-type": "application/json",
         }
+        body, response = post_json(self._client, API_URL, headers, payload, request.timeout_seconds)
         try:
-            if self._client is not None:
-                response = self._client.post(
-                    API_URL, json=payload, headers=headers, timeout=request.timeout_seconds
-                )
-            else:
-                with httpx.Client(timeout=request.timeout_seconds) as client:
-                    response = client.post(API_URL, json=payload, headers=headers)
-        except httpx.TimeoutException as error:
-            raise AITimeoutError("ai_timeout", "The AI request timed out.", retryable=True) from error
-        except httpx.HTTPError as error:
-            raise AIUnavailableError(
-                "ai_unreachable", "Could not reach the AI provider.", retryable=True
-            ) from error
-
-        if response.status_code in (401, 403):
-            raise AIUnavailableError("ai_invalid_key", "The API key was rejected. Check it and try again.")
-        if response.status_code == 429:
-            raise AIProviderError("ai_rate_limited", "The AI provider rate limit was reached.", retryable=True)
-        if response.status_code >= 400:
-            raise AIResponseError("ai_provider_error", f"The AI provider returned HTTP {response.status_code}.")
-
-        try:
-            body = response.json()
-            text = "".join(
-                block.get("text", "") for block in body["content"] if block.get("type") == "text"
-            )
-        except (ValueError, KeyError, TypeError, AttributeError) as error:
+            text = "".join(b.get("text", "") for b in body["content"] if b.get("type") == "text")
+        except (KeyError, TypeError, AttributeError) as error:
             raise AIResponseError("ai_bad_response", "The AI provider returned an unreadable response.") from error
-        if not text.strip():
-            raise AIResponseError("ai_empty_response", "The AI provider returned no content.")
-
-        usage = body.get("usage") or {}
-        in_tokens, out_tokens = usage.get("input_tokens"), usage.get("output_tokens")
-        return AIResponse(
-            content=text,
-            provider=self.provider_name,
-            model=request.model,
-            latency_ms=max(0, round((monotonic() - started) * 1000)),
-            usage=AIUsage(
-                input_tokens=in_tokens,
-                output_tokens=out_tokens,
-                total_tokens=(in_tokens or 0) + (out_tokens or 0) if usage else None,
-            ),
-            request_id=response.headers.get("request-id"),
-        )
+        u = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+        i, o = u.get("input_tokens"), u.get("output_tokens")
+        usage = AIUsage(i, o, (i or 0) + (o or 0) if u else None)
+        return _finish(self.provider_name, request, started, text, usage, response.headers.get("request-id"))

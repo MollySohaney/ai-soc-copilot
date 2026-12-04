@@ -215,7 +215,7 @@ def run_standalone(config: AppConfig, logger) -> None:
 
     render_sidebar_brand(title=config.app_name, subtitle="Security Operations Assistant")
     st.sidebar.caption(
-        f"Your own key · {byok.get_model()}" if byok.is_live() else "Demo · simulated output"
+        byok.describe()
     )
     if st.sidebar.button(
         "End session", icon=":material/logout:", key="byok_end", width="stretch"

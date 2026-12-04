@@ -7,7 +7,15 @@ import json
 import httpx
 import pytest
 
-from app.components.byok import valid_key_format
+from backend.ai.http_providers import (
+    GeminiProvider,
+    InvalidProviderConfig,
+    OpenAICompatibleProvider,
+    build_provider,
+    valid_key_format,
+    validate_base_url,
+    validate_model,
+)
 from backend.ai.anthropic_provider import AnthropicProvider
 from backend.ai.provider import AIProviderError, AIRequest, AIResponseError, FakeAIProvider
 from backend.ai.standalone_analysis import analyze, normalize
@@ -61,7 +69,7 @@ def test_analyze_extracts_json_from_wrapped_reply() -> None:
     assert analyze(provider, "alert", model="m")["summary"] == "ok"
 
 
-@pytest.mark.parametrize("key,ok", [(SECRET, True), ("hello", False), ("sk-ant- has space 1234567", False)])
+@pytest.mark.parametrize("key,ok", [(SECRET, True), ("short", False), ("has space 1234567", False), ("AIzaSyExampleKey123", True)])
 def test_key_format_check(key: str, ok: bool) -> None:
     assert valid_key_format(key) is ok
 
@@ -80,7 +88,7 @@ def test_gate_then_live_and_demo_modes(monkeypatch: pytest.MonkeyPatch) -> None:
     try:
         live = AppTest.from_file(str(script), default_timeout=30).run()
         assert not live.exception and [b.label for b in live.button] == ["Start", "Explore the demo"]
-        live.text_input[0].input(SECRET)
+        live.text_input[1].input(SECRET)
         live.button[0].click()
         live.run()
         assert not live.exception and live.session_state["_byok_mode"] == "live"
@@ -93,3 +101,70 @@ def test_gate_then_live_and_demo_modes(monkeypatch: pytest.MonkeyPatch) -> None:
         assert not demo.exception and "_byok_api_key" not in demo.session_state
     finally:
         load_config.cache_clear()
+
+
+def test_openai_compatible_request_and_parse() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["auth"], seen["url"] = request.headers.get("authorization"), str(request.url)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "yo"}}],
+                                         "usage": {"prompt_tokens": 1, "completion_tokens": 2, "total_tokens": 3}})
+
+    out = OpenAICompatibleProvider(SECRET, base_url="https://x.example/v1/", provider_name="custom",
+                                   client=_client(handler)).complete(REQ)
+    assert out.content == "yo" and out.usage.total_tokens == 3
+    assert seen["auth"] == f"Bearer {SECRET}" and seen["url"] == "https://x.example/v1/chat/completions"
+    assert "max_tokens" in seen["body"] and "max_completion_tokens" not in seen["body"]
+
+
+def test_gemini_request_and_parse() -> None:
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["key"], seen["url"] = request.headers["x-goog-api-key"], str(request.url)
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "a"}, {"text": "b"}]}}],
+                                         "usageMetadata": {"promptTokenCount": 1, "candidatesTokenCount": 1, "totalTokenCount": 2}})
+
+    out = GeminiProvider(SECRET, client=_client(handler)).complete(
+        AIRequest("s", "u", "gemini-2.0-flash", 10, 5.0))
+    assert out.content == "ab" and seen["key"] == SECRET and SECRET not in seen["url"]
+    assert seen["url"].endswith("/models/gemini-2.0-flash:generateContent")
+
+
+def test_gemini_rejects_path_injection_in_model() -> None:
+    with pytest.raises(InvalidProviderConfig):
+        GeminiProvider(SECRET, client=_client(lambda r: httpx.Response(200))).complete(
+            AIRequest("s", "u", "../../evil?x=", 10, 5.0))
+
+
+@pytest.mark.parametrize("url", [
+    "http://127.0.0.1/v1", "https://127.0.0.1/v1", "https://169.254.169.254/latest", "https://10.0.0.5/v1",
+    "https://[::1]/v1", "https://localhost/v1", "ftp://example.com", "https://user:pw@example.com/v1",
+    "https://example.com/v1?x=1", "not a url",
+])
+def test_base_url_blocks_internal_and_malformed(url: str) -> None:
+    with pytest.raises(InvalidProviderConfig):
+        validate_base_url(url, allow_private=False)
+
+
+def test_base_url_private_allowed_only_when_opted_in() -> None:
+    assert validate_base_url("http://localhost:11434/v1/", allow_private=True) == "http://localhost:11434/v1"
+
+
+def test_build_provider_variants_and_errors() -> None:
+    assert build_provider("openai", SECRET).provider_name == "openai"
+    assert build_provider("gemini", SECRET).provider_name == "gemini"
+    assert build_provider("anthropic", SECRET).provider_name == "anthropic"
+    assert build_provider("custom", "", base_url="http://localhost:11434/v1", allow_private=True).provider_name == "custom"
+    with pytest.raises(InvalidProviderConfig):
+        build_provider("nope", SECRET)
+    with pytest.raises(InvalidProviderConfig):
+        build_provider("custom", SECRET)
+
+
+def test_validate_model() -> None:
+    assert validate_model(" gpt-4o-mini ") == "gpt-4o-mini"
+    with pytest.raises(InvalidProviderConfig):
+        validate_model("bad model!")
