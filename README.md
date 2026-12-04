@@ -12,6 +12,18 @@ vendor account, no cloud.
 > [docs/images/README.md](docs/images/README.md). Nothing is shown here rather than
 > showing a mock-up.
 
+## No-database mode (bring your own key)
+
+Set `STANDALONE_MODE=true` (or run `make standalone`) to run the UI alone: no PostgreSQL,
+no API service, no accounts. Visitors either paste their own API key (Anthropic, OpenAI, Google Gemini, or any
+OpenAI-compatible service such as Mistral, Groq, OpenRouter or a local Ollama, via a base URL)
+or explore a demo with simulated output. The key lives only in that browser session's memory, is never
+written to disk or logged, and is forgotten on "End session" or when the tab closes. Nothing
+the visitor analyzes is stored; they download results as JSON to keep them. Only Analyze Alert,
+MITRE ATT&CK, and Threat Intelligence are available in this mode, because the other pages read
+from the database. Custom base URLs must be public https hosts; private and loopback addresses
+are blocked unless you self-host and set `ALLOW_PRIVATE_PROVIDER_URLS=true`.
+
 ## Why it exists
 
 Most AI-for-security demos put a language model in the decision path and hope. This one

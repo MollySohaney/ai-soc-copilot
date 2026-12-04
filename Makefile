@@ -8,7 +8,7 @@ PYTHON ?= python
 DEMO_USERNAME ?= demo-admin
 
 .DEFAULT_GOAL := help
-.PHONY: help install db-up db-down migrate seed admin demo-visitor setup pipeline api ui smoke test reset
+.PHONY: standalone help install db-up db-down migrate seed admin demo-visitor setup pipeline api ui smoke test reset
 
 help: ## Show the available targets
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -52,6 +52,9 @@ api: ## Run the FastAPI service on port 8000
 
 ui: ## Run the Streamlit frontend on port 8501
 	$(PYTHON) -m streamlit run app/main.py
+
+standalone: ## Run the UI alone with no database: bring your own API key, or a demo
+	STANDALONE_MODE=true $(PYTHON) -m streamlit run app/main.py
 
 smoke: ## Verify the whole stack in one command
 	$(PYTHON) -m scripts.smoke --username $(DEMO_USERNAME)

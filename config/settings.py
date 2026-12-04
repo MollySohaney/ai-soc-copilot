@@ -48,6 +48,8 @@ class AppConfig(BaseModel):
     ai_model: str = Field(default="fake-model")
     ai_api_key: str | None = Field(default=None)
     public_demo_enabled: bool = Field(default=True)
+    standalone_mode: bool = Field(default=False)
+    allow_private_provider_urls: bool = Field(default=False)
     ai_request_timeout_seconds: float = Field(default=30.0)
     ai_max_input_tokens: int = Field(default=4000)
     ai_max_output_tokens: int = Field(default=1000)
@@ -321,6 +323,8 @@ def load_config() -> AppConfig:
         ai_model=os.getenv("AI_MODEL", "fake-model"),
         ai_api_key=os.getenv("AI_API_KEY") or None,
         public_demo_enabled=os.getenv("PUBLIC_DEMO_ENABLED", "true").lower() == "true",
+        standalone_mode=os.getenv("STANDALONE_MODE", "false").lower() == "true",
+        allow_private_provider_urls=os.getenv("ALLOW_PRIVATE_PROVIDER_URLS", "false").lower() == "true",
         ai_request_timeout_seconds=float(os.getenv("AI_REQUEST_TIMEOUT_SECONDS", "30")),
         ai_max_input_tokens=int(os.getenv("AI_MAX_INPUT_TOKENS", "4000")),
         ai_max_output_tokens=int(os.getenv("AI_MAX_OUTPUT_TOKENS", "1000")),
