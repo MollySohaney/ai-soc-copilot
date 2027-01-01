@@ -1,7 +1,7 @@
 # Purpose: Pin every runtime and test dependency for the application.
 
 streamlit==1.68.0
-pandas==3.0.6
+pandas==3.1.2
 plotly==7.1.0
 pydantic==2.13.4
 python-dotenv==1.2.2
